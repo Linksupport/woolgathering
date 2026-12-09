@@ -1,8 +1,8 @@
 # Dependencies & runtime artifacts
 node_modules/
 *.log
-logs/
-runtime/
+/logs/
+/runtime/
 *.prev
 
 # Sensitive credentials & local user state (NEVER commit)
