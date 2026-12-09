@@ -1,0 +1,19 @@
+# Dependencies & runtime artifacts
+node_modules/
+*.log
+logs/
+runtime/
+*.prev
+
+# Sensitive credentials & local user state (NEVER commit)
+credentials.json
+accounts.json
+settings.json
+.env
+.env.*
+.woolgathering/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.tmp

@@ -1,0 +1,29 @@
+{
+  "name": "woolgathering",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone multi-account AI credit pool, automatic failover router, OpenAI-compatible gateway, and local Web UI.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "imports": {
+    "#core/*": "./src/core/*.js",
+    "#platforms/*": "./src/platforms/*.js",
+    "#gateway/*": "./src/gateway/*.js",
+    "#web/*": "./src/web/*.js",
+    "#desktop/*": "./src/desktop/*.js"
+  },
+  "scripts": {
+    "start": "node src/main.js",
+    "start:headless": "node src/main.js --no-web --log-file --single-instance",
+    "desktop": "node src/desktop/launcher.js",
+    "desktop:install": "node scripts/install-desktop.mjs --install",
+    "desktop:uninstall": "node scripts/install-desktop.mjs --uninstall",
+    "desktop:status": "node scripts/install-desktop.mjs --status",
+    "cli": "node src/cli.js",
+    "test": "node --test test/**/*.test.mjs",
+    "verify:adapter": "node scripts/verify-adapter.mjs",
+    "verify:adapter:mock": "node scripts/verify-adapter.mjs --mock"
+  }
+}

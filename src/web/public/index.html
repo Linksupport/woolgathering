@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>woolgathering — 本地多账号额度池与网关控制台</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-block">
+        <div class="brand-mark" aria-hidden="true">WG</div>
+        <div>
+          <h1 class="brand-title">woolgathering</h1>
+          <p class="brand-sub">本地多账号额度池 · OpenAI 兼容网关</p>
+        </div>
+      </div>
+
+      <div class="topbar-meta">
+        <div class="gateway-pill">
+          <span class="pill-label">网关地址</span>
+          <code id="gateway-url">http://127.0.0.1:3399/v1</code>
+          <button type="button" class="btn btn-ghost btn-xs" id="btn-copy-gateway">复制</button>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-pool">刷新额度</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-checkin-all">一键签到</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-state">清除冷却</button>
+        </div>
+      </div>
+    </header>
+
+    <div id="toast-bar" class="toast-bar" role="status" aria-live="polite" hidden></div>
+
+    <nav class="tabs" role="tablist" aria-label="控制台导航">
+      <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="pool">额度池概览</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="accounts">账号管理</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="keys">API Key</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="settings">系统设置</button>
+    </nav>
+
+    <main class="main-content">
+      <!-- Tab 1: Credit Pool & Switch History -->
+      <section id="panel-pool" class="tab-panel is-active" role="tabpanel">
+        <div class="summary-strip" id="pool-summary-strip"></div>
+
+        <div class="section-header">
+          <div>
+            <h2>分组额度池</h2>
+            <p class="muted">严格按「平台 / 单位」独立聚合，不同平台或单位绝不混加。</p>
+          </div>
+          <span class="muted small" id="pool-updated-at">上次刷新：—</span>
+        </div>
+
+        <div id="pool-groups" class="groups-grid"></div>
+
+        <div class="card history-card">
+          <div class="card-header">
+            <h3>最近切换记录</h3>
+            <span class="muted small">最多保留最近 20 条故障转移事件</span>
+          </div>
+          <div id="switch-history" class="history-list"></div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Accounts Management -->
+      <section id="panel-accounts" class="tab-panel" role="tabpanel" hidden>
+        <div class="card">
+          <div class="card-header">
+            <h3>添加新账号</h3>
+            <span class="muted small">凭据仅写入本机受保护的 credentials.json，面板永不暴露 token</span>
+          </div>
+          <form id="form-add-account" class="inline-form">
+            <label class="field">
+              <span>平台</span>
+              <select id="add-platform" required></select>
+            </label>
+            <label class="field field-grow">
+              <span>备注名（可选）</span>
+              <input id="add-label" type="text" maxlength="64" placeholder="例如：主力号 / 备用号">
+            </label>
+            <label class="checkbox-field">
+              <input id="add-start-login" type="checkbox" checked>
+              <span>添加后立即获取登录链接</span>
+            </label>
+            <button type="submit" class="btn btn-primary" id="btn-add-account">添加账号</button>
+          </form>
+        </div>
+
+        <div id="login-banner" class="card banner-info" hidden>
+          <div class="banner-body">
+            <div>
+              <strong id="login-banner-title">等待浏览器完成授权登录...</strong>
+              <p class="muted small" id="login-banner-desc">请在新标签页打开下方链接完成登录，系统每 2.5 秒自动检测并刷新额度。</p>
+              <code id="login-banner-url" class="url-box"></code>
+            </div>
+            <div class="banner-actions">
+              <a id="login-banner-open" class="btn btn-primary btn-sm" href="#" target="_blank" rel="noopener noreferrer">打开登录页</a>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-login-url">复制链接</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-dismiss-login">隐藏</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>账号列表</h3>
+            <span class="muted small" id="accounts-count-label">共 0 个账号（点击账号右侧「模型 ▾」展开可用性与开关）</span>
+          </div>
+          <div id="accounts-scroll" class="accounts-scroll">
+            <div id="accounts-list" class="accounts-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: API Keys -->
+      <section id="panel-keys" class="tab-panel" role="tabpanel" hidden>
+        <div class="card">
+          <div class="card-header">
+            <h3>创建网关 API Key</h3>
+            <span class="muted small">仅存储 SHA-256 哈希，明文密钥仅在创建成功瞬间展示一次</span>
+          </div>
+          <form id="form-create-key" class="inline-form">
+            <label class="field field-grow">
+              <span>密钥名称</span>
+              <input id="key-name" type="text" maxlength="64" required placeholder="例如：Cursor / Claude Code / 本地脚本">
+            </label>
+            <label class="field">
+              <span>每分钟限流 RPM（可选）</span>
+              <input id="key-rpm" type="number" min="1" step="1" placeholder="不限">
+            </label>
+            <button type="submit" class="btn btn-primary">创建 Key</button>
+          </form>
+        </div>
+
+        <div id="new-key-banner" class="card banner-warn" hidden>
+          <div class="banner-body">
+            <div>
+              <strong>新 API Key 已生成（关闭后将无法再次查看明文）</strong>
+              <code id="new-key-plaintext" class="url-box"></code>
+              <pre id="new-key-snippet" class="snippet-box"></pre>
+            </div>
+            <div class="banner-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-copy-new-key">复制密钥</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-snippet">复制调用示例</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-dismiss-new-key">我已保存</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>已创建的 API Key</h3>
+            <span class="muted small" id="keys-count-label">共 0 个密钥</span>
+          </div>
+          <div id="keys-list" class="keys-list"></div>
+        </div>
+      </section>
+
+      <!-- Tab 4: Settings -->
+      <section id="panel-settings" class="tab-panel" role="tabpanel" hidden>
+        <div class="card">
+          <div class="card-header">
+            <h3>服务与调度设置</h3>
+            <span class="muted small">安全红线：仅允许绑定本机回环地址</span>
+          </div>
+          <form id="form-settings" class="settings-form">
+            <div class="settings-grid">
+              <label class="field">
+                <span>监听回环地址（需重启生效）</span>
+                <select id="setting-bind-host">
+                  <option value="127.0.0.1">127.0.0.1（推荐）</option>
+                  <option value="localhost">localhost</option>
+                  <option value="::1">::1</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>监听端口（需重启生效）</span>
+                <input id="setting-port" type="number" min="1" max="65535" step="1" required>
+              </label>
+              <label class="field">
+                <span>余额轮询间隔（秒）</span>
+                <input id="setting-balance-sec" type="number" min="5" step="1" required>
+              </label>
+              <label class="field">
+                <span>Token 软保活间隔（分钟）</span>
+                <input id="setting-keepalive-min" type="number" min="1" step="1" required>
+              </label>
+            </div>
+            <label class="checkbox-field settings-toggle">
+              <input id="setting-auto-switch" type="checkbox">
+              <span>启用故障自动切号（14018 耗尽 / 6004 冷却 / 11158 无权限时首 chunk 前同组自动切换，实时生效）</span>
+            </label>
+            <div class="form-footer">
+              <button type="submit" class="btn btn-primary">保存设置</button>
+              <span id="settings-hint" class="muted small"></span>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Confirmation Dialog -->
+  <dialog id="confirm-dialog" class="confirm-dialog">
+    <form method="dialog" class="dialog-box">
+      <h3 id="confirm-title">确认操作</h3>
+      <p id="confirm-message" class="muted"></p>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn btn-ghost">取消</button>
+        <button type="submit" value="confirm" class="btn btn-danger" id="confirm-ok-btn">确认</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
